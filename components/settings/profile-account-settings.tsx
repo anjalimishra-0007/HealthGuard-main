@@ -1,116 +1,163 @@
 "use client"
 
-import type React from "react"
-
-import { useState } from "react"
-import { Upload, Trash2 } from "lucide-react"
+import { useEffect, useState } from "react"
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useUserProfile } from "@/lib/hooks/useUserProfile"
+
+const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"] as const
+const UNSET_BLOOD_TYPE = "__unset__"
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "U"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
 
 export function ProfileAccountSettings() {
-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null)
-  const [formData, setFormData] = useState({
-    fullName: "Sarah Johnson",
-    dateOfBirth: "1990-05-15",
-    bloodType: "O+",
-    height: "165",
-    heightUnit: "cm",
-    prePregnancyWeight: "65",
-    weightUnit: "kg",
-    phoneNumber: "+91 98765 43210",
-    email: "sarah.johnson@email.com",
-  })
+  const { profile, loading, error, updateProfile, refetch } = useUserProfile()
+  const [fullName, setFullName] = useState("")
+  const [bloodType, setBloodType] = useState<string>(UNSET_BLOOD_TYPE)
   const [hasChanges, setHasChanges] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null)
 
-  const handleInputChange = (field: string, value: string) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
-    setHasChanges(true)
+  useEffect(() => {
+    if (!profile) return
+    setFullName(profile.fullName)
+    setBloodType(profile.bloodType ?? UNSET_BLOOD_TYPE)
+    setHasChanges(false)
+  }, [profile])
+
+  const handleSave = async () => {
+    if (!profile) return
+    const trimmedName = fullName.trim()
+    if (!trimmedName) {
+      setSaveError("Full name is required.")
+      setSaveSuccess(null)
+      return
+    }
+    if (trimmedName.length > 100) {
+      setSaveError("Full name must be 100 characters or fewer.")
+      setSaveSuccess(null)
+      return
+    }
+    const nextBloodType = bloodType === UNSET_BLOOD_TYPE ? null : bloodType
+    if (nextBloodType && !BLOOD_TYPES.includes(nextBloodType as (typeof BLOOD_TYPES)[number])) {
+      setSaveError("Please select a valid blood type.")
+      setSaveSuccess(null)
+      return
+    }
+
+    try {
+      setSaving(true)
+      setSaveError(null)
+      setSaveSuccess(null)
+      await updateProfile({
+        name: trimmedName,
+        blood_type: nextBloodType,
+      })
+      setHasChanges(false)
+      setSaveSuccess("Profile changes saved.")
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save profile changes.")
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onload = (event) => {
-        setProfilePhoto(event.target?.result as string)
-        setHasChanges(true)
-      }
-      reader.readAsDataURL(file)
-    }
+  if (loading) {
+    return (
+      <Card>
+        <CardContent className="py-8 flex items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading profile...
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (error || !profile) {
+    return (
+      <Card>
+        <CardContent className="py-6 space-y-3" role="alert">
+          <div className="flex items-start gap-2 text-sm text-destructive">
+            <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+            <span>{error ?? "Sign in to view and edit your profile settings."}</span>
+          </div>
+          {error && (
+            <Button variant="outline" size="sm" onClick={() => void refetch()} className="bg-transparent">
+              Retry
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+    )
   }
 
   return (
     <div className="space-y-8">
-      {/* Personal Information Section */}
       <Card>
         <CardHeader>
           <CardTitle>Personal Information</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
-          {/* Profile Photo */}
-          <div className="flex items-center gap-6">
-            <div className="relative">
-              <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden border-2 border-primary/20">
-                {profilePhoto ? (
-                  <img src={profilePhoto || "/placeholder.svg"} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="text-4xl font-bold text-primary">SJ</div>
-                )}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="photo-upload" className="block">
-                <Button variant="outline" className="gap-2 bg-transparent" asChild>
-                  <span>
-                    <Upload className="h-4 w-4" />
-                    Upload Photo
-                  </span>
-                </Button>
-              </label>
-              <input id="photo-upload" type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-              {profilePhoto && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setProfilePhoto(null)
-                    setHasChanges(true)
-                  }}
-                  className="gap-2 text-destructive hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Remove Photo
-                </Button>
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden border-2 border-primary/20">
+              {profile.imageUrl ? (
+                <img src={profile.imageUrl} alt={fullName || "Profile"} className="w-full h-full object-cover" />
+              ) : (
+                <div className="text-xl font-bold text-primary">{getInitials(fullName)}</div>
               )}
-              <p className="text-xs text-muted-foreground">JPG, PNG up to 5MB</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">{profile.fullName || "Account"}</p>
+              <p className="text-xs text-muted-foreground">{profile.email}</p>
             </div>
           </div>
 
-          {/* Basic Details */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-2">Full Name</label>
-              <Input value={formData.fullName} onChange={(e) => handleInputChange("fullName", e.target.value)} />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Date of Birth</label>
+              <label htmlFor="profile-full-name" className="block text-sm font-medium mb-2">
+                Full Name
+              </label>
               <Input
-                type="date"
-                value={formData.dateOfBirth}
-                onChange={(e) => handleInputChange("dateOfBirth", e.target.value)}
+                id="profile-full-name"
+                value={fullName}
+                onChange={(e) => {
+                  setFullName(e.target.value)
+                  setHasChanges(true)
+                  setSaveError(null)
+                  setSaveSuccess(null)
+                }}
+                maxLength={100}
               />
             </div>
+
             <div>
-              <label className="block text-sm font-medium mb-2">Blood Type</label>
-              <Select value={formData.bloodType} onValueChange={(value) => handleInputChange("bloodType", value)}>
-                <SelectTrigger>
-                  <SelectValue />
+              <label htmlFor="profile-blood-type" className="block text-sm font-medium mb-2">
+                Blood Type
+              </label>
+              <Select
+                value={bloodType}
+                onValueChange={(value) => {
+                  setBloodType(value)
+                  setHasChanges(true)
+                  setSaveError(null)
+                  setSaveSuccess(null)
+                }}
+              >
+                <SelectTrigger id="profile-blood-type">
+                  <SelectValue placeholder="Not set" />
                 </SelectTrigger>
                 <SelectContent>
-                  {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((type) => (
+                  <SelectItem value={UNSET_BLOOD_TYPE}>Not set</SelectItem>
+                  {BLOOD_TYPES.map((type) => (
                     <SelectItem key={type} value={type}>
                       {type}
                     </SelectItem>
@@ -118,110 +165,47 @@ export function ProfileAccountSettings() {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Height</label>
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  value={formData.height}
-                  onChange={(e) => handleInputChange("height", e.target.value)}
-                  className="flex-1"
-                />
-                <Select value={formData.heightUnit} onValueChange={(value) => handleInputChange("heightUnit", value)}>
-                  <SelectTrigger className="w-20">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cm">cm</SelectItem>
-                    <SelectItem value="ft">ft</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Pre-pregnancy Weight</label>
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  value={formData.prePregnancyWeight}
-                  onChange={(e) => handleInputChange("prePregnancyWeight", e.target.value)}
-                  className="flex-1"
-                />
-                <Select value={formData.weightUnit} onValueChange={(value) => handleInputChange("weightUnit", value)}>
-                  <SelectTrigger className="w-20">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="kg">kg</SelectItem>
-                    <SelectItem value="lbs">lbs</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Phone Number</label>
-              <Input value={formData.phoneNumber} onChange={(e) => handleInputChange("phoneNumber", e.target.value)} />
-            </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">Email Address</label>
-            <Input type="email" value={formData.email} onChange={(e) => handleInputChange("email", e.target.value)} />
+            <label htmlFor="profile-email" className="block text-sm font-medium mb-2">
+              Email Address
+            </label>
+            <Input id="profile-email" type="email" value={profile.email} disabled readOnly />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Your email address, avatar, and account security settings are managed by your sign-in provider.
+            </p>
           </div>
 
-          {hasChanges && <Button className="w-full">Save Changes</Button>}
-        </CardContent>
-      </Card>
-
-      {/* Account Settings Section */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Account Settings</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Email Preferences */}
-          <div className="pb-4 border-b border-border">
-            <h3 className="font-medium mb-3">Email Preferences</h3>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">Primary Email</p>
-                <p className="text-sm text-muted-foreground">{formData.email}</p>
-              </div>
-              <Button variant="outline" size="sm">
-                Change Email
-              </Button>
+          {saveError && (
+            <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+              <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+              <span>{saveError}</span>
             </div>
-          </div>
+          )}
 
-          {/* Password & Security */}
-          <div className="pb-4 border-b border-border">
-            <h3 className="font-medium mb-3">Password & Security</h3>
-            <div className="space-y-3">
-              <Button variant="outline" className="w-full justify-start bg-transparent">
-                Change Password
-              </Button>
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Two-factor authentication</span>
-                <input type="checkbox" className="w-4 h-4" />
-              </div>
+          {saveSuccess && (
+            <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300" role="status">
+              <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
+              <span>{saveSuccess}</span>
             </div>
-          </div>
+          )}
 
-          {/* Account Management */}
-          <div>
-            <h3 className="font-medium mb-3">Account Management</h3>
-            <div className="space-y-2">
-              <Button variant="outline" className="w-full justify-start text-warning hover:text-warning bg-transparent">
-                Deactivate Account
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-destructive hover:text-destructive bg-transparent"
-              >
-                Delete Account
-              </Button>
-            </div>
-          </div>
+          <Button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={!hasChanges || saving}
+            className="w-full"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              "Save Changes"
+            )}
+          </Button>
         </CardContent>
       </Card>
     </div>

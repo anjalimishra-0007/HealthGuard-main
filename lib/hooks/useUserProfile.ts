@@ -263,7 +263,7 @@ export function useUserProfile() {
       email: clerkUser.primaryEmailAddress?.emailAddress || '',
       firstName: clerkUser.firstName || '',
       lastName: clerkUser.lastName || '',
-      fullName: clerkUser.fullName || '',
+      fullName: supabaseUser.name || clerkUser.fullName || '',
       imageUrl: clerkUser.imageUrl || '',
       createdAt: new Date(clerkUser.createdAt),
       lastSignInAt: clerkUser.lastSignInAt ? new Date(clerkUser.lastSignInAt) : null,
@@ -284,6 +284,8 @@ export function useUserProfile() {
   useEffect(() => {
     if (clerkUser && clerkLoaded) {
       fetchOrCreateProfile()
+    } else if (clerkLoaded) {
+      setLoading(false)
     }
   }, [clerkUser, clerkLoaded])
 
